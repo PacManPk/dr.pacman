@@ -29,10 +29,10 @@ elif mode == "Health Q&A":
         save_interaction("Health Q&A", question, response)
         st.session_state.history.append(("Health Q&A", question, response))
 
-# Show history
+# Show history as clickable expandable headers
 with st.expander("📜 Show Previous Interactions"):
-    for m, q, r in st.session_state.history[::-1]:
-        st.markdown(f"**Mode**: {m}")
-        st.markdown(f"**Input**: {q}")
-        st.markdown(f"**Response**: {r}")
-        st.markdown("---")
+    for mode, query, response in st.session_state.history[::-1]:
+        heading = f"[{mode}] {query[:80]}{'...' if len(query) > 80 else ''}"
+        with st.expander(heading):
+            st.markdown("**Diagnosis / Answer:**")
+            st.write(response)
