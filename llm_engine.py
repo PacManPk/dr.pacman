@@ -1,20 +1,26 @@
-from transformers import AutoModelForCausalLM, AutoTokenizer, pipeline
-import torch
+from transformers import AutoTokenizer, AutoModelForCausalLM, pipeline
 from prompts import SYMPTOM_PROMPT_TEMPLATE, QUESTION_PROMPT_TEMPLATE
 
-MODEL_NAME = "Imran100/ClinicalGPT"
+MODEL_NAME = "Imran100/ClinicalGPT"  # Small CPU-friendly model
 
-tokenizer = AutoTokenizer.from_pretrained(MODEL_NAME)
-model = AutoModelForCausalLM.from_pretrained(MODEL_NAME)
-
-generator = pipeline("text-generation", model=model, tokenizer=tokenizer)
+try:
+    tokenizer = AutoTokenizer.from_pretrained(MODEL_NAME)
+    model = AutoModelForCausalLM.from_pretrained(MODEL_NAME)
+    generator = pipeline("text-generation", model=model, tokenizer=tokenizer)
+except Exception as e:
+    print(f"Model loading failed: {e}")
+    generator = None
 
 def handle_symptoms(symptoms: str) -> str:
+    if generator is None:
+        return "Model failed to load."
     prompt = SYMPTOM_PROMPT_TEMPLATE.format(symptoms=symptoms)
-    result = generator(prompt, max_new_tokens=256, do_sample=True)[0]["generated_text"]
-    return result[len(prompt):].strip()
+    output = generator(prompt, max_new_tokens=256, do_sample=True)[0]["generated_text"]
+    return output[len(prompt):].strip()
 
 def handle_question(question: str) -> str:
+    if generator is None:
+        return "Model failed to load."
     prompt = QUESTION_PROMPT_TEMPLATE.format(question=question)
-    result = generator(prompt, max_new_tokens=256, do_sample=True)[0]["generated_text"]
-    return result[len(prompt):].strip()
+    output = generator(prompt, max_new_tokens=256, do_sample=True)[0]["generated_text"]
+    return output[len(prompt):].strip()
