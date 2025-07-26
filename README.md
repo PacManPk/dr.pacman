@@ -3,7 +3,8 @@ title: Medibot
 emoji: 🚀
 colorFrom: red
 colorTo: red
-sdk: docker
+sdk: streamlit
+skd_version: 1.44.1
 app_port: 8501
 tags:
 - streamlit
