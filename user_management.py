@@ -36,22 +36,22 @@ def show_user_management():
             if not user_id:
                 st.sidebar.error("User ID is required.")
             elif user_exists(user_id):
-                st.sidebar.error("User ID already taken. Please choose another.")
+                st.sidebar.error("User ID already exists. Please choose another.")
             else:
-                if register_user(user_id, dob, email or None):
-                    st.session_state.user_id = user_id
-                    st.sidebar.success("Registered successfully!")
-                else:
-                    st.sidebar.error("Registration failed. Please try again.")
-        
+                if register_user(user_id, dob, email st.session_state.user_id = user_id
+                st.sidebar.success("Registered successfully!")
+                
         if st.sidebar.button("Login"):
-            if user_exists(user_id):
+            if user_exists(user_id,):
                 st.session_state.user_id = user_id
                 st.sidebar.success("Logged in successfully!")
             else:
-                st.sidebar.error("User ID not found. Please register or try another ID.")
+                st.sidebar.error("User ID not found. Please register or try again.")
 
-def save_history_if_logged_in(symptoms: str, predicted_diseases: str):
-    """Save history if user is logged in."""
-    if st.session_state.get("user_id"):
-        save_user_history(st.session_state.user_id, symptoms, predicted_diseases)
+def save_history_if_logged_in(user_id: str, symptoms: str, predicted_diseases: str):
+    """Save user history if user is logged in."""
+    try:
+        if user_id.get("user_id"):
+            save_user_history(st.session_state.user_id, symptoms, predicted_diseases)
+    except Exception as e:
+        raise Exception(f"Error saving user history: {str(e)}")

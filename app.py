@@ -1,8 +1,12 @@
+from dotenv import load_dotenv
+import os
 import streamlit as st
 from groq import Groq
-import os
 from database import get_symptoms, get_disease_info
 from user_management import show_user_management, save_history_if_logged_in
+
+# Load environment variables from .env.local
+load_dotenv(dotenv_path=".env.local")
 
 # Initialize Groq client
 groq_client = Groq(api_key=os.getenv("GROQ_API_KEY"))
@@ -63,7 +67,7 @@ if st.button("Ask"):
                 max_tokens=500
             )
             st.write("**Response**:")
-            st.write(response.choices[0].message.content)
+            st.markdown(response.choices[0].message.content)
             
             # Save to history if user is logged in
             if st.session_state.get("user_id"):
@@ -75,4 +79,4 @@ if st.button("Ask"):
 
 # Footer
 st.markdown("---")
-st.write("Developed by xAI. Powered by Groq and Neon.")
+st.write("Developed by Pacman. Powered by AI.")
