@@ -2,3 +2,6 @@ streamlit==1.44.1
 groq
 psycopg2-binary
 python-dotenv
+bcrypt
+fuzzywuzzy
+python-Levenshtein

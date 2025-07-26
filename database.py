@@ -3,6 +3,11 @@ import os
 import psycopg2
 from contextlib import contextmanager
 from typing import List, Tuple, Optional
+import bcrypt
+import logging
+
+# Set up logging
+logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 
 # Load environment variables from .env.local
 load_dotenv(dotenv_path=".env.local")
@@ -21,6 +26,7 @@ def get_db_connection():
         conn = psycopg2.connect(DB_CONNECT)
         yield conn
     except psycopg2.Error as e:
+        logging.error(f"Database connection failed: {str(e)}")
         raise Exception(f"Database connection failed: {str(e)}")
     finally:
         if conn:
@@ -32,16 +38,32 @@ def get_symptoms() -> List[str]:
         with get_db_connection() as conn:
             with conn.cursor() as cur:
                 cur.execute("SELECT symptom_name FROM mb_symptoms ORDER BY symptom_name")
-                return [row[0] for row in cur.fetchall()]
+                symptoms = [row[0] for row in cur.fetchall()]
+                if not symptoms:
+                    logging.warning("No symptoms found in mb_symptoms table.")
+                else:
+                    logging.info(f"Loaded {len(symptoms)} symptoms from mb_symptoms.")
+                return symptoms
     except Exception as e:
+        logging.error(f"Error fetching symptoms: {str(e)}")
         raise Exception(f"Error fetching symptoms: {str(e)}")
 
 def get_disease_info(symptoms: List[str]) -> List[Tuple[str, str, List[str]]]:
     """Get possible diseases and precautions based on symptoms."""
     try:
+        logging.info(f"Querying diseases for symptoms: {symptoms}")
         with get_db_connection() as conn:
             with conn.cursor() as cur:
-                # Calculate severity score and match diseases
+                # Check if symptoms exist in mb_symptoms
+                cur.execute("SELECT symptom_name FROM mb_symptoms WHERE symptom_name IN %s", (tuple(symptoms),))
+                found_symptoms = [row[0] for row in cur.fetchall()]
+                if not found_symptoms:
+                    logging.warning(f"No matching symptoms found in mb_symptoms for: {symptoms}")
+                    return []
+                elif len(found_symptoms) != len(symptoms):
+                    logging.warning(f"Some symptoms not found in mb_symptoms: {set(symptoms) - set(found_symptoms)}")
+
+                # Check mappings in mb_disease_symptoms
                 placeholders = ','.join(['%s'] * len(symptoms))
                 query = """
                     SELECT d.disease_name, d.description, 
@@ -56,8 +78,14 @@ def get_disease_info(symptoms: List[str]) -> List[Tuple[str, str, List[str]]]:
                     LIMIT 5
                 """ % placeholders
                 cur.execute(query, symptoms)
-                return cur.fetchall()
+                results = cur.fetchall()
+                if not results:
+                    logging.warning(f"No diseases found for symptoms: {symptoms}. Check mb_disease_symptoms mappings.")
+                else:
+                    logging.info(f"Found {len(results)} diseases for symptoms: {symptoms}")
+                return results
     except Exception as e:
+        logging.error(f"Error fetching disease info: {str(e)}")
         raise Exception(f"Error fetching disease info: {str(e)}")
 
 def save_user_history(user_id: str, symptoms: str, predicted_diseases: str) -> None:
@@ -71,6 +99,7 @@ def save_user_history(user_id: str, symptoms: str, predicted_diseases: str) -> N
                 )
                 conn.commit()
     except Exception as e:
+        logging.error(f"Error saving user history: {str(e)}")
         raise Exception(f"Error saving user history: {str(e)}")
 
 def get_user_history(user_id: str) -> List[Tuple[int, str, str, str]]:
@@ -84,22 +113,26 @@ def get_user_history(user_id: str) -> List[Tuple[int, str, str, str]]:
                 )
                 return cur.fetchall()
     except Exception as e:
+        logging.error(f"Error fetching user history: {str(e)}")
         raise Exception(f"Error fetching user history: {str(e)}")
 
-def register_user(user_id: str, dob: str, email: Optional[str]) -> bool:
-    """Register a new user."""
+def register_user(user_id: str, full_name: str, dob: str, email: Optional[str], password: str) -> bool:
+    """Register a new user with hashed password."""
     try:
+        hashed_password = bcrypt.hashpw(password.encode('utf-8'), bcrypt.gensalt()).decode('utf-8')
         with get_db_connection() as conn:
             with conn.cursor() as cur:
                 cur.execute(
-                    "INSERT INTO mb_users (user_id, date_of_birth, email) VALUES (%s, %s, %s)",
-                    (user_id, dob, email or None)
+                    "INSERT INTO mb_users (user_id, full_name, date_of_birth, email, password) VALUES (%s, %s, %s, %s, %s)",
+                    (user_id, full_name, dob, email or None, hashed_password)
                 )
                 conn.commit()
                 return True
     except psycopg2.IntegrityError:
+        logging.error(f"User ID {user_id} already exists.")
         return False
     except Exception as e:
+        logging.error(f"Error registering user: {str(e)}")
         raise Exception(f"Error registering user: {str(e)}")
 
 def user_exists(user_id: str) -> bool:
@@ -110,4 +143,20 @@ def user_exists(user_id: str) -> bool:
                 cur.execute("SELECT 1 FROM mb_users WHERE user_id = %s", (user_id,))
                 return cur.fetchone() is not None
     except Exception as e:
+        logging.error(f"Error checking user existence: {str(e)}")
         raise Exception(f"Error checking user existence: {str(e)}")
+
+def check_user_credentials(user_id: str, password: str) -> bool:
+    """Verify user credentials with hashed password."""
+    try:
+        with get_db_connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT password FROM mb_users WHERE user_id = %s", (user_id,))
+                result = cur.fetchone()
+                if result:
+                    stored_password = result[0]
+                    return bcrypt.checkpw(password.encode('utf-8'), stored_password.encode('utf-8'))
+                return False
+    except Exception as e:
+        logging.error(f"Error checking user credentials: {str(e)}")
+        raise Exception(f"Error checking user credentials: {str(e)}")
