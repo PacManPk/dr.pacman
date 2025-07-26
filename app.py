@@ -1,84 +1,78 @@
 import streamlit as st
-from datetime import datetime
-from db import init_connection
-from user import register_user, login_user, get_user_info
-from history import save_history, get_user_history
-from groq_api import get_groq_response  # Simulated or to be implemented
+from groq import Groq
+import os
+from database import get_symptoms, get_disease_info
+from user_management import show_user_management, save_history_if_logged_in
 
-st.set_page_config(page_title="Health Assistant", layout="centered")
-conn = init_connection()
+# Initialize Groq client
+groq_client = Groq(api_key=os.getenv("GROQ_API_KEY"))
 
-# Session state
-if "authenticated" not in st.session_state:
-    st.session_state.authenticated = False
-if "user_id" not in st.session_state:
-    st.session_state.user_id = ""
+# Setting page configuration
+st.set_page_config(page_title="MediBot", page_icon="🏥", layout="wide")
 
-st.title("🩺 Health Assistant")
+# Displaying disclaimer
+st.markdown("""
+    **Disclaimer**: This app provides preliminary health information based on symptoms and AI analysis. It is not a substitute for professional medical advice, diagnosis, or treatment. Always consult a qualified healthcare provider for any health concerns.
+""")
 
-# -------------------------
-# Authentication
-# -------------------------
-tab1, tab2 = st.tabs(["🔐 Login", "🆕 Create Account"])
+# Showing user management in sidebar
+show_user_management()
 
-with tab1:
-    st.subheader("Login")
-    user_id = st.text_input("User ID")
-    password = st.text_input("Password", type="password")
-    if st.button("Login"):
-        if login_user(conn, user_id, password):
-            st.session_state.authenticated = True
-            st.session_state.user_id = user_id
-            st.success("Login successful!")
-        else:
-            st.error("Invalid credentials.")
+# Main app layout
+st.title("MediBot - Health Assistant")
 
-with tab2:
-    st.subheader("Create Account")
-    new_user_id = st.text_input("Choose a User ID")
-    name = st.text_input("Full Name")
-    dob = st.date_input("Date of Birth", max_value=datetime.today())
-    gender = st.selectbox("Gender", ["Male", "Female", "Other"])
-    new_password = st.text_input("Set a Password", type="password")
-    if st.button("Register"):
-        success, msg = register_user(conn, new_user_id, name, dob, gender, new_password)
-        if success:
-            st.success(msg)
-        else:
-            st.error(msg)
+# Symptom selection
+st.header("Enter Your Symptoms")
+symptoms = get_symptoms()
+selected_symptoms = st.multiselect("Select your symptoms:", symptoms)
 
-# -------------------------
-# Main App Logic
-# -------------------------
-if st.session_state.authenticated:
-    user_id = st.session_state.user_id
-    user = get_user_info(conn, user_id)
-    age = (datetime.today().date() - user['dob']).days // 365 if user['dob'] else "N/A"
-    
-    st.markdown(f"**👤 Name:** {user['name']}  \n**🎂 Age:** {age}  \n**⚧ Gender:** {user['gender']}")
-
-    st.divider()
-    st.subheader("📝 Symptom Checker")
-    symptoms = st.text_area("Describe your symptoms")
-
-    if st.button("Get Possible Causes"):
-        if symptoms.strip():
-            query = f"Symptoms: {symptoms}"
-            response = get_groq_response(query)
-            st.markdown("#### 🤖 Assistant Response")
-            st.write(response)
-            save_history(conn, user_id, query, response, symptoms)
-        else:
-            st.warning("Please enter your symptoms.")
-
-    st.divider()
-    st.subheader("📜 Your History")
-
-    history = get_user_history(conn, user_id)
-    if history:
-        for item in history:
-            with st.expander(f"{item['created_at'].strftime('%Y-%m-%d %H:%M')} — {item['symptoms']}"):
-                st.markdown(f"**Query:** {item['query']}")
-                st.markdown(f"**Response:** {item['response']}")
+if st.button("Diagnose"):
+    if not selected_symptoms:
+        st.error("Please select at least one symptom.")
     else:
-        st.info("No history found.")
+        diseases = get_disease_info(selected_symptoms)
+        if diseases:
+            st.header("Possible Causes and Precautions")
+            for disease, description, precautions in diseases:
+                st.subheader(disease)
+                st.write(f"**Description**: {description}")
+                st.write("**Precautions**:")
+                for precaution in precautions:
+                    if precaution:
+                        st.write(f"- {precaution}")
+                st.markdown("---")
+            
+            # Save to history if user is logged in
+            predicted_diseases = ", ".join([d[0] for d in diseases])
+            save_history_if_logged_in(", ".join(selected_symptoms), predicted_diseases)
+        else:
+            st.warning("No matching diseases found. Try different symptoms or consult a doctor.")
+
+# Health question section
+st.header("Ask a Health Question")
+user_question = st.text_area("Enter your health-related question:")
+if st.button("Ask"):
+    if user_question:
+        try:
+            response = groq_client.chat.completions.create(
+                model="mixtral-8x7b-32768",
+                messages=[
+                    {"role": "system", "content": "You are a medical assistant. Provide accurate and helpful health information, but always recommend consulting a doctor for professional advice."},
+                    {"role": "user", "content": user_question}
+                ],
+                max_tokens=500
+            )
+            st.write("**Response**:")
+            st.write(response.choices[0].message.content)
+            
+            # Save to history if user is logged in
+            if st.session_state.get("user_id"):
+                save_history_if_logged_in(f"Question: {user_question}", response.choices[0].message.content)
+        except Exception as e:
+            st.error(f"Error processing your question: {str(e)}")
+    else:
+        st.error("Please enter a question.")
+
+# Footer
+st.markdown("---")
+st.write("Developed by xAI. Powered by Groq and Neon.")
