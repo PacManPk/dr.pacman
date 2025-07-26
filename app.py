@@ -1,28 +1,57 @@
 import streamlit as st
 import uuid
-import os
 from datetime import datetime
 from groq_api import query_groq
 from history import save_interaction, load_history
+from streamlit_cookies_manager import EncryptedCookieManager
 
-# Generate session-based cookie ID
+# --- COOKIE MANAGER ---
+cookies = EncryptedCookieManager(
+    prefix="health_app_",
+    password="replace_this_with_a_random_very_long_key"
+)
+if not cookies.ready():
+    st.stop()
+
+# --- INITIALIZATION ---
+# User ID
 if "user_id" not in st.session_state:
-    st.session_state.user_id = str(uuid.uuid4())
+    user_id = cookies.get("user_id")
+    if not user_id:
+        user_id = str(uuid.uuid4())
+        cookies.set("user_id", user_id)
+    st.session_state.user_id = user_id
 
-# Profile info (name, age, gender)
-with st.sidebar:
-    st.header("👤 Your Info")
-    st.session_state.user_name = st.text_input("Name", st.session_state.get("user_name", ""))
-    st.session_state.user_age = st.number_input("Age", 10, 120, value=30)
-    st.session_state.user_gender = st.selectbox("Gender", ["Male", "Female", "Other"])
+# User Info (name, age, gender)
+defaults = {"user_name": "", "user_age": 30, "user_gender": "Male"}
+for field, default in defaults.items():
+    if field not in st.session_state:
+        st.session_state[field] = cookies.get(field) or default
 
-# Load history for this session
+# Load history
 if "history" not in st.session_state:
     st.session_state.history = load_history(st.session_state.user_id)
 
+# --- LAYOUT ---
 st.set_page_config(page_title="Health Assistant", layout="centered")
 st.title("🩺 AI Health Assistant")
 
+# Sidebar: user info
+with st.sidebar:
+    st.header("👤 Your Info")
+    name = st.text_input("Name", st.session_state.user_name)
+    age = st.number_input("Age", 10, 120, value=st.session_state.user_age)
+    gender = st.selectbox("Gender", ["Male", "Female", "Other"], index=["Male", "Female", "Other"].index(st.session_state.user_gender))
+
+    # Save to cookies and session state
+    for key, value in [("user_name", name), ("user_age", age), ("user_gender", gender)]:
+        if st.session_state.get(key) != value:
+            st.session_state[key] = value
+            cookies.set(key, value)
+
+cookies.save()
+
+# --- MAIN FUNCTIONALITY ---
 mode = st.radio("Select mode", ["Symptom Checker", "Health Q&A"])
 
 def extract_keywords(symptoms: str) -> str:
@@ -43,20 +72,15 @@ if mode == "Symptom Checker":
         response = query_groq(prompt)
         st.success(response)
 
-        save_interaction(st.session_state.user_id, {
+        entry = {
             "mode": "Symptom Checker",
             "datetime": dt,
             "query": symptoms,
             "keywords": keywords,
             "response": response
-        })
-        st.session_state.history.append({
-            "mode": "Symptom Checker",
-            "datetime": dt,
-            "query": symptoms,
-            "keywords": keywords,
-            "response": response
-        })
+        }
+        save_interaction(st.session_state.user_id, entry)
+        st.session_state.history.append(entry)
 
 elif mode == "Health Q&A":
     question = st.text_input("Ask your health question")
@@ -69,22 +93,17 @@ elif mode == "Health Q&A":
         response = query_groq(prompt)
         st.success(response)
 
-        save_interaction(st.session_state.user_id, {
+        entry = {
             "mode": "Health Q&A",
             "datetime": dt,
             "query": question,
             "keywords": "",
             "response": response
-        })
-        st.session_state.history.append({
-            "mode": "Health Q&A",
-            "datetime": dt,
-            "query": question,
-            "keywords": "",
-            "response": response
-        })
+        }
+        save_interaction(st.session_state.user_id, entry)
+        st.session_state.history.append(entry)
 
-# Display history
+# --- HISTORY + DOWNLOAD ---
 def format_history_txt(history):
     lines = []
     for entry in history:
@@ -120,6 +139,7 @@ with st.expander("📜 Show Previous Interactions"):
     else:
         st.info("No history found.")
 
+# --- DISCLAIMER ---
 st.markdown("---")
 st.markdown(
     "ℹ️ **Disclaimer:** This tool is an AI-powered assistant and does not replace professional medical advice. "
