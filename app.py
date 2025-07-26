@@ -19,20 +19,20 @@ if "user_id" not in st.session_state:
     user_id = cookies.get("user_id")
     if not user_id:
         user_id = str(uuid.uuid4())
-        cookies.set("user_id", user_id)
+        cookies["user_id"] = user_id
     st.session_state.user_id = user_id
 
 # User Info (name, age, gender)
 defaults = {"user_name": "", "user_age": 30, "user_gender": "Male"}
-for field, default in defaults.items():
-    if field not in st.session_state:
-        st.session_state[field] = cookies.get(field) or default
+for key, default in defaults.items():
+    if key not in st.session_state:
+        st.session_state[key] = cookies.get(key) or default
 
 # Load history
 if "history" not in st.session_state:
     st.session_state.history = load_history(st.session_state.user_id)
 
-# --- LAYOUT ---
+# --- PAGE LAYOUT ---
 st.set_page_config(page_title="Health Assistant", layout="centered")
 st.title("🩺 AI Health Assistant")
 
@@ -44,10 +44,15 @@ with st.sidebar:
     gender = st.selectbox("Gender", ["Male", "Female", "Other"], index=["Male", "Female", "Other"].index(st.session_state.user_gender))
 
     # Save to cookies and session state
-    for key, value in [("user_name", name), ("user_age", age), ("user_gender", gender)]:
-        if st.session_state.get(key) != value:
-            st.session_state[key] = value
-            cookies.set(key, value)
+    if name != st.session_state.user_name:
+        st.session_state.user_name = name
+        cookies["user_name"] = name
+    if age != st.session_state.user_age:
+        st.session_state.user_age = age
+        cookies["user_age"] = age
+    if gender != st.session_state.user_gender:
+        st.session_state.user_gender = gender
+        cookies["user_gender"] = gender
 
 cookies.save()
 
