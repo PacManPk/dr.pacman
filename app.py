@@ -20,6 +20,7 @@ with st.sidebar:
 if "history" not in st.session_state:
     st.session_state.history = load_history(st.session_state.user_id)
 
+st.set_page_config(page_title="Health Assistant", layout="centered")
 st.title("🩺 AI Health Assistant")
 
 mode = st.radio("Select mode", ["Symptom Checker", "Health Q&A"])
@@ -84,6 +85,21 @@ elif mode == "Health Q&A":
         })
 
 # Display history
+def format_history_txt(history):
+    lines = []
+    for entry in history:
+        lines.append(f"Mode: {entry['mode']}")
+        lines.append(f"DateTime: {entry['datetime']}")
+        if entry['mode'] == "Symptom Checker":
+            lines.append(f"Symptoms: {entry['query']}")
+            lines.append(f"Keywords: {entry['keywords']}")
+        else:
+            lines.append(f"Question: {entry['query']}")
+        lines.append("Response:")
+        lines.append(entry["response"])
+        lines.append("-" * 50)
+    return "\n".join(lines)
+
 with st.expander("📜 Show Previous Interactions"):
     if st.session_state.history:
         for entry in st.session_state.history[::-1]:
@@ -94,5 +110,18 @@ with st.expander("📜 Show Previous Interactions"):
             with st.expander(title):
                 st.markdown("**Diagnosis / Answer:**")
                 st.write(entry["response"])
+
+        st.download_button(
+            label="📄 Download My History",
+            data=format_history_txt(st.session_state.history),
+            file_name="my_health_history.txt",
+            mime="text/plain"
+        )
     else:
         st.info("No history found.")
+
+st.markdown("---")
+st.markdown(
+    "ℹ️ **Disclaimer:** This tool is an AI-powered assistant and does not replace professional medical advice. "
+    "Always consult a qualified healthcare provider for serious concerns or emergencies."
+)
