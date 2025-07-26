@@ -1,77 +1,53 @@
 import streamlit as st
+from db import init_connection, get_history_for_user, save_history
+from user_auth import login_user, register_user, get_user_info
 from datetime import datetime
-from streamlit_cookies_manager import EncryptedCookieManager
-from uuid import uuid4
-import hashlib
+import os
 
-# Ensure secret is set
-cookies = EncryptedCookieManager(prefix="health_app_", password="your_cookie_secret_here")
-if not cookies.ready():
-    st.stop()
+st.set_page_config(page_title="Health Assistant", layout="centered")
+conn = init_connection()
 
-# Generate or retrieve session ID
-user_id = cookies.get("user_id")
-if not user_id:
-    user_id = hashlib.sha256(str(uuid4()).encode()).hexdigest()
-    cookies["user_id"] = user_id
-
-# Retrieve saved details
-user_name = cookies.get("user_name")
-user_gender = cookies.get("user_gender")
-user_age = cookies.get("user_age")
-
-st.title("🩺 AI Health Assistant")
-
-# User Info Form
-with st.expander("👤 User Information", expanded=not all([user_name, user_gender, user_age])):
-    name = st.text_input("Name", value=user_name or "")
-    gender = st.selectbox("Gender", ["Male", "Female", "Other"], index=["Male", "Female", "Other"].index(user_gender) if user_gender else 0)
-
-    # Safe age default
-    default_age = int(user_age) if user_age and user_age.isdigit() and 1 <= int(user_age) <= 120 else 25
-    age = st.number_input("Age", min_value=1, max_value=120, value=default_age)
-
-    if st.button("Save Info"):
-        cookies["user_name"] = name
-        cookies["user_gender"] = gender
-        cookies["user_age"] = str(age)
-        st.success("User info saved!")
-
-# Session storage for history
-if "history" not in st.session_state:
-    st.session_state.history = []
-
-st.markdown("---")
-st.subheader("📝 Describe your symptoms:")
-
-user_input = st.text_area("Enter symptoms", height=100)
-
-if st.button("Diagnose"):
-    if not user_input.strip():
-        st.warning("Please enter some symptoms.")
+# Sidebar - Login/Register
+with st.sidebar:
+    st.title("🔐 User Login")
+    action = st.radio("Choose action:", ["Login", "Register"])
+    user_id = st.text_input("User ID")
+    password = st.text_input("Password", type="password")
+    if action == "Register":
+        name = st.text_input("Full Name")
+        age = st.number_input("Age", min_value=1, max_value=120, step=1)
+        sex = st.selectbox("Sex", ["Male", "Female", "Other"])
+        if st.button("Register"):
+            success, msg = register_user(conn, user_id, password, name, age, sex)
+            st.info(msg)
     else:
-        now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        # Simulated diagnosis result
-        diagnosis = f"Based on symptoms, possible cause: 'Common cold' or 'Flu'. Please consult a doctor for confirmation."
+        if st.button("Login"):
+            if login_user(conn, user_id, password):
+                st.session_state.user_id = user_id
+                st.success("Login successful")
+            else:
+                st.error("Invalid credentials")
 
-        # Extract keywords (simple placeholder logic)
-        keywords = ", ".join(user_input.lower().replace('.', '').replace(',', '').split()[:5])
+# Main App Logic
+if "user_id" in st.session_state:
+    user_info = get_user_info(conn, st.session_state.user_id)
+    st.markdown(f"### 👤 Welcome, {user_info['name']} ({user_info['sex']}, {user_info['age']} yrs)")
 
-        st.session_state.history.append({
-            "timestamp": now,
-            "symptoms": keywords,
-            "diagnosis": diagnosis
-        })
+    st.header("💬 Symptom Checker")
+    query = st.text_area("Describe your symptoms")
+    if st.button("Analyze Symptoms"):
+        if query.strip():
+            keywords = [word.strip(".,") for word in query.split() if len(word) > 4]
+            result = f"Possible causes for symptoms like: {', '.join(keywords[:5])}..."
+            timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            save_history(conn, st.session_state.user_id, timestamp, ", ".join(keywords[:5]), result)
+            st.success(result)
 
-        st.success("✅ Diagnosis complete!")
-        st.write(diagnosis)
-
-st.markdown("---")
-st.subheader("📚 Previous History")
-
-if not st.session_state.history:
-    st.info("No previous history available.")
-else:
-    for idx, entry in reversed(list(enumerate(st.session_state.history))):
-        with st.expander(f"{entry['timestamp']} | Symptoms: {entry['symptoms']}"):
-            st.write(entry["diagnosis"])
+    st.markdown("### 📜 Previous History")
+    history = get_history_for_user(conn, st.session_state.user_id)
+    if not history:
+        st.info("No previous history found.")
+    else:
+        for h in history:
+            with st.expander(f"{h['timestamp']} | Symptoms: {h['symptoms']}"):
+                st.write(h['result'])

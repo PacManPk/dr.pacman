@@ -1,4 +1,6 @@
 streamlit
-requests
-streamlit-cookies-manager
+psycopg2-binary
+sqlalchemy
+bcrypt
+python-dotenv
 groq
