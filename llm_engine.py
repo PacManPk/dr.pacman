@@ -1,7 +1,7 @@
+MODEL_NAME = "stanford-crfm/BioMedLM"
+
 from transformers import AutoTokenizer, AutoModelForCausalLM, pipeline
 from prompts import SYMPTOM_PROMPT_TEMPLATE, QUESTION_PROMPT_TEMPLATE
-
-MODEL_NAME = "Imran100/ClinicalGPT"  # Small CPU-friendly model
 
 try:
     tokenizer = AutoTokenizer.from_pretrained(MODEL_NAME)
@@ -15,12 +15,12 @@ def handle_symptoms(symptoms: str) -> str:
     if generator is None:
         return "Model failed to load."
     prompt = SYMPTOM_PROMPT_TEMPLATE.format(symptoms=symptoms)
-    output = generator(prompt, max_new_tokens=256, do_sample=True)[0]["generated_text"]
+    output = generator(prompt, max_new_tokens=200, do_sample=True)[0]["generated_text"]
     return output[len(prompt):].strip()
 
 def handle_question(question: str) -> str:
     if generator is None:
         return "Model failed to load."
     prompt = QUESTION_PROMPT_TEMPLATE.format(question=question)
-    output = generator(prompt, max_new_tokens=256, do_sample=True)[0]["generated_text"]
+    output = generator(prompt, max_new_tokens=200, do_sample=True)[0]["generated_text"]
     return output[len(prompt):].strip()
