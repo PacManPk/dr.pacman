@@ -1,26 +1,39 @@
-MODEL_NAME = "stanford-crfm/BioMedLM"
+# llm_engine.py
 
-from transformers import AutoTokenizer, AutoModelForCausalLM, pipeline
+import os
+import requests
 from prompts import SYMPTOM_PROMPT_TEMPLATE, QUESTION_PROMPT_TEMPLATE
 
-try:
-    tokenizer = AutoTokenizer.from_pretrained(MODEL_NAME)
-    model = AutoModelForCausalLM.from_pretrained(MODEL_NAME)
-    generator = pipeline("text-generation", model=model, tokenizer=tokenizer)
-except Exception as e:
-    print(f"Model loading failed: {e}")
-    generator = None
+GROQ_API_KEY = os.getenv("GROQ_API_KEY")  # Set this in your environment
+GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions"
+MODEL = "mixtral-8x7b-32768"  # You can also use 'llama3-70b-8192'
+
+HEADERS = {
+    "Authorization": f"Bearer {GROQ_API_KEY}",
+    "Content-Type": "application/json"
+}
+
+def query_groq(prompt: str) -> str:
+    payload = {
+        "model": MODEL,
+        "messages": [
+            {"role": "system", "content": "You are a helpful and accurate medical assistant."},
+            {"role": "user", "content": prompt}
+        ],
+        "temperature": 0.7
+    }
+
+    try:
+        response = requests.post(GROQ_API_URL, headers=HEADERS, json=payload)
+        response.raise_for_status()
+        return response.json()['choices'][0]['message']['content'].strip()
+    except Exception as e:
+        return f"Error: {e}"
 
 def handle_symptoms(symptoms: str) -> str:
-    if generator is None:
-        return "Model failed to load."
     prompt = SYMPTOM_PROMPT_TEMPLATE.format(symptoms=symptoms)
-    output = generator(prompt, max_new_tokens=200, do_sample=True)[0]["generated_text"]
-    return output[len(prompt):].strip()
+    return query_groq(prompt)
 
 def handle_question(question: str) -> str:
-    if generator is None:
-        return "Model failed to load."
     prompt = QUESTION_PROMPT_TEMPLATE.format(question=question)
-    output = generator(prompt, max_new_tokens=200, do_sample=True)[0]["generated_text"]
-    return output[len(prompt):].strip()
+    return query_groq(prompt)
