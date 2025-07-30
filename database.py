@@ -5,6 +5,7 @@ from contextlib import contextmanager
 from typing import List, Tuple, Optional
 import bcrypt
 import logging
+from datetime import datetime # <--- ADD THIS IMPORT
 
 # Set up logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
@@ -65,18 +66,18 @@ def get_disease_info(symptoms: List[str]) -> List[Tuple[str, str, List[str]]]:
 
                 # Check mappings in mb_disease_symptoms
                 placeholders = ','.join(['%s'] * len(symptoms))
-                query = """
+                query = f"""
                     SELECT d.disease_name, d.description, 
                            ARRAY[COALESCE(d.precaution_1, ''), COALESCE(d.precaution_2, ''), 
                                  COALESCE(d.precaution_3, ''), COALESCE(d.precaution_4, '')] as precautions
                     FROM mb_diseases d
                     JOIN mb_disease_symptoms ds ON d.disease_id = ds.disease_id
                     JOIN mb_symptoms s ON ds.symptom_id = s.symptom_id
-                    WHERE s.symptom_name IN (%s)
+                    WHERE s.symptom_name IN ({placeholders})
                     GROUP BY d.disease_id, d.disease_name, d.description, d.precaution_1, d.precaution_2, d.precaution_3, d.precaution_4
                     ORDER BY COUNT(*) DESC
                     LIMIT 5
-                """ % placeholders
+                """
                 cur.execute(query, symptoms)
                 results = cur.fetchall()
                 if not results:
@@ -102,7 +103,7 @@ def save_user_history(user_id: str, symptoms: str, predicted_diseases: str) -> N
         logging.error(f"Error saving user history: {str(e)}")
         raise Exception(f"Error saving user history: {str(e)}")
 
-def get_user_history(user_id: str) -> List[Tuple[int, str, str, str]]:
+def get_user_history(user_id: str) -> List[Tuple[int, str, str, datetime]]:
     """Retrieve user history from database."""
     try:
         with get_db_connection() as conn:
